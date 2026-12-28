@@ -72,6 +72,14 @@ fn agent_core_path(app: &AppHandle) -> Result<PathBuf, String> {
         .join(executable))
 }
 
+pub fn merka_home_for_app(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(home_dir(app)?.join("merka"))
+}
+
+pub fn agent_core_path_for_app(app: &AppHandle) -> Result<PathBuf, String> {
+    agent_core_path(app)
+}
+
 fn agent_file_exists(path: &Path) -> Result<bool, String> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_file() && metadata.len() > 0 => Ok(true),
@@ -671,11 +679,6 @@ pub async fn install_agent_core(
 
     let release = find_agent_core_release(Some(&expected_version)).await?;
     install_release(&app, release).await
-}
-
-#[tauri::command]
-pub fn exit_application(app: AppHandle) {
-    app.exit(0);
 }
 
 #[cfg(all(

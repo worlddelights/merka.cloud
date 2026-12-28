@@ -8,6 +8,7 @@
     "start": "bun src/index.ts"
   },
   "dependencies": {
-    "@merka/core": "workspace:*"
+    "@merka/core": "workspace:*",
+    "cbor": "11.0.1"
   }
 }

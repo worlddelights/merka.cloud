@@ -3,7 +3,7 @@
 - **Status:** Initial design proposal; not an implementation contract or OpenAPI specification.
 - **Scope:** The main HTTP/REST interface owned by `agent-core`, used by the Merka Desktop workspace and browser UI and, where explicitly authorized, other Merka clients.
 - **API path decision:** All agent-core REST paths are unversioned; see [ADR 0003](../decisions/0003-unversioned-agent-core-api.md).
-- **Related designs:** [Security architecture](security.md), [desktop-first setup](desktop-first-setup.md), [file layout](file-layout.md), [device status tracking](device-status-tracking.md), and [mobile app design](mobile-app-design.md).
+- **Related designs:** [Security architecture](security.md), [desktop-first setup and Start New](desktop-first-setup.md), [file layout](file-layout.md), [media indexing and search](media-indexing-and-search.md), [device status tracking](device-status-tracking.md), and [mobile app design](mobile-app-design.md).
 
 ## 1. Purpose and ownership
 
@@ -11,7 +11,7 @@
 
 The service owns the domain workflows and durable state transitions for:
 
-- Creating a cloud and its initial authority/node state, once the genesis and recovery design is finalized.
+- Creating a cloud and its initial authority/node state under the desktop MVP genesis design in [desktop-first setup](desktop-first-setup.md).
 - Joining an existing cloud through a verified invitation and pairing flow.
 - Maintaining local cloud configuration and the signed topology, verifying authority signatures and revisions before applying changes.
 - Managing optional public directory registration as state separate from local cloud creation and mesh health. An unregistered cloud remains operational; only an authorized authority can sign and publish its record.
@@ -20,11 +20,17 @@ The service owns the domain workflows and durable state transitions for:
 
 The Desktop Bootstrap shell has a distinct role before `agent-core` is installed or available: installation, repair, update consent, and native process lifecycle use narrow platform operations. Once the service is running, cloud configuration belongs to `agent-core` through this API, not duplicated in the shell.
 
-This boundary does not change process ownership: `agent-core` runs on TCP port `13338`; it supervises the local `inference-service` on `13339` and the `memory-service` child over per-user IPC. The inference endpoint is not part of the public agent-core REST contract, and memory-service is not a separately addressed REST service in the intended design. The memory service's current temporary health listener is transitional.
+This boundary does not change current process ownership: `agent-core` runs on TCP port `13338`; it supervises the local `inference-service` on `13339` and the `memory-service` child over per-user IPC. The later media-search target adds a dedicated `embedding-service` child, with its runtime and packaging to be validated. The inference endpoint is not part of the public agent-core REST contract, and memory-service is not a separately addressed REST service in the intended design. The memory service's current temporary health listener is transitional.
 
 ## 2. Existing API surface
 
 There is **not yet an OpenAPI specification for the main `agent-core` REST API**. The `docs/api/` directory is reserved for a future machine-readable contract after this design is reviewed.
+
+Every implemented HTTP route in the eventual contract requires a Bun endpoint
+test against the real service listener on an ephemeral loopback port, in
+addition to unit tests. The test must cover the request/response contract,
+authorization, expected effects, and error behavior using isolated
+dependencies and fixtures. See [service endpoint test harnesses](service-test-harnesses.md).
 
 The current `agent-core` implementation in `modules/agent-core/src/index.ts` binds to `127.0.0.1:13338` by default and implements only:
 
@@ -62,8 +68,8 @@ These are recommended defaults for a future contract; they become normative only
 - Reuse the preliminary `ApiErrorResponse` shape in `@merka/core` as a starting point: `{ "error": { "code": "...", "message": "...", "requestId": "..." } }`. Finalize a stable error-code registry and redaction rules before publishing the spec.
 - Add a request/trace identifier to responses and safe diagnostic logs. Never log secrets, session credentials, the shared peer key, leases, private signing keys, or unredacted user file contents.
 - Use optimistic concurrency for updates to mutable local settings and authority-controlled state. A stale revision must be rejected rather than silently overwriting a newer signed state; whether to use `ETag`/`If-Match` or explicit revision fields is open.
-- Make retried mutations safe. Define idempotency behavior for cloud creation, pairing/enrollment requests, authority operations, and directory publication before exposing retryable endpoints.
-- Represent long-running workflows, such as genesis, verified join, and index preparation, as explicit operation resources if they cannot finish within a request. A `202 Accepted` response should identify the operation and its current status; do not report success until the owning service has completed and persisted the transition. Define cancellation and resume semantics per operation.
+- Make retried mutations safe. Define idempotency behavior for pairing/enrollment requests, authority operations, and directory publication before exposing retryable endpoints. Desktop cloud genesis is synchronous: a second create fails with `409 CLOUD_ALREADY_EXISTS`, regardless of request key. After an uncertain timeout, the client reads `GET /api/cloud` rather than retrying creation.
+- Represent long-running workflows, such as verified join and index preparation, as explicit operation resources if they cannot finish within a request. A `202 Accepted` response should identify the operation and its current status; do not report success until the owning service has completed and persisted the transition. Define cancellation and resume semantics per operation.
 
 ## 5. Initial cloud and device resources
 
@@ -94,7 +100,7 @@ When configured, return a summary rather than the full signed topology or creden
   "reason": null,
   "observedAt": "2026-12-15T04:30:00Z",
   "cloud": {
-    "id": "urn:merka:cloud:example",
+    "id": "family-home",
     "createdAt": "2026-12-14T20:00:00Z",
     "membership": "authority",
     "directoryRegistration": "not_registered",
@@ -125,10 +131,23 @@ Unknown or unavailable component data must use `unknown` or `null`, never a heal
 
 Proposed cloud operations:
 
+`POST /api/cloud` takes only the user-selected cloud ID:
+
+```json
+{
+  "cloudId": "family-home"
+}
+```
+
+The UI validates before submission and the service repeats validation.
+Accepted values are 8-63 lowercase ASCII letters, digits, or hyphens, with
+no leading or trailing hyphen. The ID is a DNS label, not an authority
+credential or globally reserved name.
+
 | Method and path | Meaning | Important constraints |
 | --- | --- | --- |
-| `GET /api/cloud` | Read current cloud setup and summary state. | `200` with `state: not_configured` when there is no cloud; never return secrets or the full topology in this summary. |
-| `POST /api/cloud` | Start a new cloud locally. | `agent-core` generates/owns cloud identity and persists genesis; client-supplied IDs or authority credentials are not trusted. Return an operation for a long-running setup. |
+| `GET /api/cloud` | Read current local cloud setup and summary state. | `200` with `state: not_configured` when no cloud exists; otherwise return the verified cached summary. Never return secrets or the full topology. |
+| `POST /api/cloud` | Start a new cloud locally. | Accept only the user-selected DNS-label `cloudId` (8-63 lowercase ASCII letters, digits, or hyphens; no leading/trailing hyphen). `agent-core` generates/owns authority identity, signs and atomically persists genesis; client authority credentials are not trusted. Return success only after re-reading and verifying durable state. A second create returns `409 CLOUD_ALREADY_EXISTS`. |
 | `PUT /api/cloud` | Replace the explicitly client-editable cloud settings. | Mutable fields are not finalized. Do not allow this method to overwrite `cloudId`, `createdAt`, membership, signed topology, peer key, leases, security findings, Tailnet state, or heartbeat data. Require a revision/conditional update. |
 | `DELETE /api/cloud` | Detach this local agent from the current cloud and remove the applicable Merka-managed local cloud state according to the retention policy. | This does not destroy the distributed cloud, revoke other devices, or delete original user files. If this node is the authority, refuse until safe authority handover/retirement is defined and completed. |
 
@@ -159,8 +178,8 @@ The distinction between local detachment (`DELETE /api/cloud`) and authority rev
 
 The first UI-facing cloud configuration contract should make the service own these transitions:
 
-1. **Start New:** The client requests genesis with the user's choices; `agent-core` performs the locally authorized authority-key and cloud-state workflow, derives the genesis `cloudId`, initializes the first node, and persists state. Key custody, initial node authorization, and recovery readiness are still unresolved; the API must not claim creation is complete until their required contracts exist and have succeeded.
-2. **Optional registration:** The create request may skip directory publication. If requested, `agent-core` first persists the local cloud and then submits only the authority-signed public directory record. It records local cloud state separately from registration state, keeps the cloud when publication fails, and supports a later authorized registration request without rotating the genesis ID.
+1. **Start New:** The user submits a DNS-label `cloudId` after UI validation; `agent-core` repeats validation, generates separate Ed25519 authority/device keys, binds the chosen name to the authority key in canonical-CBOR genesis, signs genesis/topology using COSE_Sign1/EdDSA, and atomically persists file-based state. The first desktop flow targets Windows x64/ARM64 and Apple Silicon macOS; Join Existing and Linux are deferred. Genesis completes offline. The signed genesis authorizes the initial local device; a standard 30-day COSE/CWT lease is issued only after a verified Tailnet identity exists. A single-device cloud does not require a recovery quorum, but the UI must disclose that loss of its sole authority before recovery devices are configured requires creating a new cloud.
+2. **Directory registration:** Directory publication and its UI/action are deferred. Creation returns a local unregistered cloud and does not contact the portal.
 3. **Join Existing:** `POST /api/device/join` starts a verified pairing transaction; the service binds the invitation, device-key proof, and Tailnet identity evidence into the same live session. It applies the returned lease and signed topology only after verification. A directory lookup alone never enrolls a device.
 4. **Report state:** The API returns service-observed state and freshness. A cached or replicated view must be identified as such and cannot replace signature verification or authority approval.
 
@@ -179,22 +198,22 @@ The future contract should define consistent HTTP status and error-code mapping.
 - Portal unavailable or directory registration rejected, while local cloud state remains available.
 - Managed service unavailable, operation still pending, or partial mesh/search result.
 
-An error response must state what failed and the safe next action without leaking secrets or implying a transition that did not occur. For asynchronous work, expose failure in the operation resource and keep it distinct from transport-level errors. A network timeout after a mutation is an uncertain outcome: the client must query the operation or retry with the same idempotency key rather than create a second authority or enrollment transaction.
+An error response must state what failed and the safe next action without leaking secrets or implying a transition that did not occur. For asynchronous work, expose failure in the operation resource and keep it distinct from transport-level errors. A network timeout after cloud creation is an uncertain outcome: the client must query `GET /api/cloud`, not retry the one-time create request.
 
 ## 8. Open design decisions before generating OpenAPI
 
 1. Define protocol and service compatibility behavior for the unversioned routes; do not add version segments to paths.
-2. Decide whether `/api/cloud` represents the single active cloud context or needs an explicit cloud selector to support multiple simultaneous cloud memberships.
+2. `/api/cloud` represents the single local cloud context for this desktop MVP. Multi-cloud local membership is deferred and would require a separately reviewed contract.
 3. Finalize the cloud response schema, including the signed source of `createdAt`, membership state, health component enums, and which mutable metadata `PUT` may change.
-4. Specify how the service origin is shared by the Desktop WebView and standalone browser, including secure workspace-session bootstrap, allowed hosts/origins, CSRF protection, cookie/session lifetime, and remote browser access.
+4. Desktop Workspace session bootstrap uses a one-time credential obtained over authenticated per-user IPC and redeemed by same-origin POST for a short-lived HttpOnly cookie. Specify remote browser access separately; enforce Host/Origin validation and CSRF protection for the local UI.
 5. Define route-by-route auth: local workspace session, Tauri/native IPC, peer shared-key/topology validation, or Master-bound device key and lease. Specify interfaces on which each route can be reached.
-6. Finalize genesis, initial authority custody, first-node authorization, and recovery readiness before publishing cloud-creation schemas.
+6. Desktop MVP genesis contract is specified in [desktop-first setup](desktop-first-setup.md): Ed25519 authority/device keys, domain-separated SHA-256 cloud ID, canonical CBOR/COSE_Sign1, local first-device authorization, and delayed Tailnet-bound lease issuance. Preserve the explicit loss-and-recreate warning.
 7. Define signed invitation and pairing-session payloads, verification evidence, expiration, retry/idempotency, and credential-delivery acknowledgement.
 8. Specify local registration-state persistence and mapping to the portal directory API, including uncertain timeout recovery.
 9. Define safe local cloud deletion/retention and authority shutdown or handover; do not imply global cloud deletion.
-10. Define the asynchronous operation lifecycle, durable retention, progress/error shape, cancellation policy, and whether server-sent events or WebSockets complement polling.
+10. Define the asynchronous operation lifecycle, durable retention, progress/error shape, cancellation policy, and whether server-sent events or WebSockets complement polling for operations that are not synchronous cloud genesis.
 11. Define stable error codes, HTTP status mapping, request IDs, revision/concurrency format, pagination, body limits, and rate limits.
-12. Complete the separate file-indexing/search design and the agent conversation/session design before freezing those resource groups.
+12. The file-indexing/search design is documented separately in [media indexing and search](media-indexing-and-search.md); complete its implementation contracts before adding those resource groups.
 13. Decide which endpoints are local-only versus available to authorized Tailnet peers and how the fixed-port server prevents cross-origin browser access from becoming a local-network capability.
 14. Choose the OpenAPI version, schema conventions, and validation/generation tooling. The generated artifact should be added at `docs/api/agent-core.openapi.yaml` only after this design is reviewed; it must describe actual agreed contracts rather than turn candidate examples into implementation claims.
 

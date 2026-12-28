@@ -65,6 +65,24 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function renderWorkspaceError(app: HTMLDivElement, message: string): void {
+  app.innerHTML = `
+    <main class="first-start">
+      <section class="first-start-card" role="alertdialog" aria-modal="true" aria-labelledby="workspace-error-title">
+        <p class="eyebrow">WORKSPACE UNAVAILABLE</p>
+        <h1 id="workspace-error-title">Couldn't start the Merka service.</h1>
+        <p class="lead setup-error"></p>
+        <div class="first-start-actions">
+          <button class="button button-primary" type="button" data-action="retry-workspace">Try again</button>
+          <button class="button button-quiet" type="button" data-action="exit">Exit</button>
+        </div>
+      </section>
+    </main>
+  `;
+  const errorText = app.querySelector<HTMLElement>(".setup-error");
+  if (errorText) errorText.textContent = message;
+}
+
 export async function mountDesktopStartup(app: HTMLDivElement): Promise<void> {
   if (!isTauri()) {
     mountBootstrap(app);
@@ -73,6 +91,36 @@ export async function mountDesktopStartup(app: HTMLDivElement): Promise<void> {
 
   renderLoading(app, "Checking this user's Merka service folder.");
   let release: AgentCoreRelease | undefined;
+
+  const openWorkspace = async (): Promise<void> => {
+    renderLoading(app, "Starting the local Merka service.");
+    try {
+      await invoke("start_agent_core");
+      const token = await invoke<string>("workspace_bootstrap_token");
+      app.innerHTML = `
+        <main class="first-start">
+          <section class="first-start-card" aria-live="polite">
+            <p class="eyebrow">MERKA DESKTOP</p>
+            <h1>Opening your Workspace.</h1>
+            <p class="lead">Establishing a secure local session.</p>
+          </section>
+        </main>
+      `;
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = "http://127.0.0.1:13338/api/session/exchange";
+      form.enctype = "application/x-www-form-urlencoded";
+      const tokenInput = document.createElement("input");
+      tokenInput.type = "hidden";
+      tokenInput.name = "token";
+      tokenInput.value = token;
+      form.append(tokenInput);
+      app.append(form);
+      form.submit();
+    } catch (error) {
+      renderWorkspaceError(app, String(error));
+    }
+  };
 
   const checkForRelease = async (): Promise<void> => {
     renderLoading(app, "Checking the latest Merka agent release.");
@@ -98,51 +146,19 @@ export async function mountDesktopStartup(app: HTMLDivElement): Promise<void> {
     }
   };
 
-  try {
-    const installed = await invoke<boolean>("agent_core_is_installed");
-    if (installed) {
-      mountBootstrap(app);
-      return;
-    }
-  } catch (error) {
-    app.innerHTML = `
-      <main class="first-start">
-        <section class="first-start-card" role="alertdialog" aria-modal="true" aria-labelledby="first-start-title">
-          <p class="eyebrow">FIRST-TIME SETUP</p>
-          <h1 id="first-start-title">Couldn't check the Merka folder.</h1>
-          <p class="lead setup-error"></p>
-          <div class="first-start-actions">
-            <button class="button button-primary" type="button" data-action="check">Try again</button>
-            <button class="button button-quiet" type="button" data-action="exit">Exit</button>
-          </div>
-        </section>
-      </main>
-    `;
-    const errorText = app.querySelector<HTMLElement>(".setup-error");
-    if (errorText) errorText.textContent = String(error);
-    const retryStartup = async (event: Event): Promise<void> => {
-      if (!(event.target instanceof Element)) return;
-      const action = event.target.closest<HTMLButtonElement>("button[data-action]")?.dataset.action;
-      if (action === "exit") await invoke("exit_application");
-      if (action === "check") {
-        app.removeEventListener("click", retryStartup);
-        await mountDesktopStartup(app);
-      }
-    };
-    app.addEventListener("click", retryStartup);
-    return;
-  }
-
-  await checkForRelease();
-
   app.addEventListener("click", async (event) => {
     if (!(event.target instanceof Element)) return;
-    const button = event.target.closest<HTMLButtonElement>("button[data-action]");
-    const action = button?.dataset.action;
-    if (!action) return;
-
+    const action = event.target.closest<HTMLButtonElement>("button[data-action]")?.dataset.action;
     if (action === "exit") {
-      await invoke("exit_application");
+      try {
+        await invoke("exit_application");
+      } catch (error) {
+        renderWorkspaceError(app, String(error));
+      }
+      return;
+    }
+    if (action === "retry-workspace") {
+      await openWorkspace();
       return;
     }
     if (action === "retry" || action === "check") {
@@ -186,7 +202,7 @@ export async function mountDesktopStartup(app: HTMLDivElement): Promise<void> {
             : "";
       });
       await invoke("install_agent_core", { expectedVersion: release.version });
-      mountBootstrap(app);
+      await openWorkspace();
     } catch (installError) {
       if (unlisten) unlisten();
       if (error) {
@@ -201,4 +217,31 @@ export async function mountDesktopStartup(app: HTMLDivElement): Promise<void> {
       if (unlisten) unlisten();
     }
   });
+
+  try {
+    const installed = await invoke<boolean>("agent_core_is_installed");
+    if (installed) {
+      await openWorkspace();
+      return;
+    }
+  } catch (error) {
+    app.innerHTML = `
+      <main class="first-start">
+        <section class="first-start-card" role="alertdialog" aria-modal="true" aria-labelledby="first-start-title">
+          <p class="eyebrow">FIRST-TIME SETUP</p>
+          <h1 id="first-start-title">Couldn't check the Merka folder.</h1>
+          <p class="lead setup-error"></p>
+          <div class="first-start-actions">
+            <button class="button button-primary" type="button" data-action="check">Try again</button>
+            <button class="button button-quiet" type="button" data-action="exit">Exit</button>
+          </div>
+        </section>
+      </main>
+    `;
+    const errorText = app.querySelector<HTMLElement>(".setup-error");
+    if (errorText) errorText.textContent = String(error);
+    return;
+  }
+
+  await checkForRelease();
 }

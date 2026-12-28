@@ -1,5 +1,6 @@
 # Documentation
 
+- [VS Code debugging](Debugging.md) — local debugging steps for desktop, services, portal, mobile, and shared core on supported platforms.
 - [Architecture](architecture/README.md) — platform and security models.
 - [Agent-core REST API design](architecture/agent-core-rest-api.md) — proposed REST boundary to guide a future OpenAPI contract.
 - [Cross-platform style guide](design/style-guide.md) — approved visual and accessibility direction for desktop, mobile, and web.
