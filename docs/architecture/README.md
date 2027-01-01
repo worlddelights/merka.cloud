@@ -1,13 +1,15 @@
 # Architecture
 
 - [Agent-core REST API design](agent-core-rest-api.md) — proposed service-owned HTTP contract, responsibilities, trust boundaries, and OpenAPI decisions.
+- [Service endpoint test harnesses](service-test-harnesses.md) — Bun unit, real-transport endpoint, cross-service, and platform test requirements.
 - [Security architecture](security.md) — Tailnet-based identity, cloud boundaries, enrollment, and trust.
 - [Device status tracking](device-status-tracking.md) — Yjs presence timestamps, mesh isolation, and service availability signals.
-- [Desktop-first setup](desktop-first-setup.md) — proposed cross-platform desktop target and shared-computer identity model.
+- [Desktop-first setup and cloud creation](desktop-first-setup.md) — shared-computer security, Windows/macOS Start New scope, and service-owned genesis design.
 - [Mobile app design](mobile-app-design.md) — proposed mobile MVP, key journeys, and dependencies.
 - [Local model management](local-model-management.md) — curated static catalog, hardware-aware selection, and offline model lifecycle.
 - [Extensibility and services](extensibility.md) — proposed cloud-wide service registry, local extensions, marketplace boundary, and open design challenges.
 - [File layout and installation](file-layout.md) — per-user Bun service home and its relationship to the separately installed desktop app.
+- [Media indexing and search](media-indexing-and-search.md) — planned local multimodal extraction, embeddings, SQLite, backups, and MCP query boundary.
 - [Monorepo foundation](../decisions/0001-monorepo-foundation.md) — initial module boundaries and scaffold choices.
 - [Desktop and service release artifacts](../decisions/0002-release-artifacts.md) — SemVer release train, first-install order, and initial Windows/macOS packages.
 

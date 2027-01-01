@@ -12,9 +12,28 @@
 | **[MLX LM](https://github.com/ml-explore/mlx-lm)** | Optional future Apple Silicon engine, subject to packaging and comparison. | MLX-compatible weights; its example HTTP server is [not recommended for production](https://github.com/ml-explore/mlx-lm/blob/main/mlx_lm/SERVER.md). |
 | **[vLLM](https://docs.vllm.ai/en/stable/getting_started/installation/gpu/)** | Optional future engine for capable, potentially shared inference nodes. | Compatible model/runtime combinations on supported Linux hardware; Windows requires WSL or a separate solution. [vLLM-Metal](https://github.com/vllm-project/vllm-metal) uses MLX on Apple Silicon. |
 
-Bun hosts the service; it is not the engine. The current architecture retains three Bun processes. MLX or vLLM require a separately supervised runtime, potentially with workers; additional processes and dependencies need an explicit topology decision. Do not load an engine into `agent-core` or assume desktop model support implies mobile support.
+Bun hosts the service; it is not the engine. The current architecture has three service processes. The later media-search target adds a dedicated fourth `embedding-service`; its model runtime may also require a separately supervised native worker. Do not assume EmbeddingGemma 2 is compatible with the existing GGUF path, load an engine into `agent-core`, or infer desktop support from mobile support.
 
 The engine contract covers capabilities, readiness, load/unload, streaming, cancellation and errors. Negotiate features such as tools and structured output; “OpenAI-compatible” does not guarantee identical semantics. Report interrupted streams rather than silently replaying or sending them outside the cloud.
+
+## Embedding model candidate
+
+Google EmbeddingGemma 2 is an evaluation candidate for the later multimodal
+search pipeline, not a selected production engine. The official announcement
+and developer guide describe a multimodal embedding model; embeddings do not
+perform document parsing, OCR, image descriptions, or speech-to-text. Those
+extraction capabilities need their own components. No general EmbeddingGemma
+3 release was found in the Google release sources reviewed for the media
+plan; recheck model availability during implementation.
+
+Evaluate model quality, licensing, integrity, offline use, memory, latency,
+and Windows/macOS packaging with a representative local corpus. Google
+documents runtimes including Sentence Transformers, Transformers, MLX, and
+LiteRT; compatibility with Merka's `node-llama-cpp`/GGUF baseline is not
+established. The approved target isolates vector generation in a dedicated
+`embedding-service`, separate from `memory-service` and generative
+`inference-service`. See [media indexing and search](media-indexing-and-search.md)
+for the service contract and evaluation gates.
 
 ## External-provider configuration and fallback
 
@@ -76,4 +95,5 @@ An installed, verified compatible model can run offline. Show snapshot age and k
 - Validate the two starter artifacts, engines and licenses; measure memory, quality, latency and responsiveness on supported hardware at the stated context and concurrency. Revisit the 20% and 1 GiB reserves using evidence.
 - Define authenticated engine IPC, runtime packaging and crash recovery; vLLM's [API key does not protect every endpoint](https://docs.vllm.ai/en/stable/serving/online_serving/openai_compatible_server/). Prevent bypass of Merka authorization.
 - Implement Desktop Settings for external-provider credentials, fallback consent, request-token ceilings, monthly spend limits, and a service-owned usage ledger; validate cost reservation and failure behavior before enabling requests.
-- Specify mobile execution, download/eviction behavior and remote inference authorization; embedding models remain a separate workload, not an assumed use of the text models.
+- Specify mobile execution, download/eviction behavior and remote inference authorization; embedding models use the planned dedicated `embedding-service`, not an assumed capability of the generative text models.
+- Require real-transport endpoint tests for each inference-service API, using a deterministic fake model backend in the default offline suite. Keep pinned real-model and accelerator smoke tests in separately provisioned jobs; see [service endpoint test harnesses](service-test-harnesses.md).

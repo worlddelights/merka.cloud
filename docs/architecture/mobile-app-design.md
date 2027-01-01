@@ -18,11 +18,19 @@
 
 ## MVP proposal
 
-The first useful release should let an Owner create a cloud on a phone, enroll one desktop, ask the connected agent a text question, and review or revoke access without a hosted Merka account. This is a proposed vertical slice, not a claim that the necessary services exist. It should work with self-hosted, open-source components and must not depend on paid inference or a proprietary hosted backend. Tailnet and platform dependencies still need an explicit open-source distribution and self-hosting review.
+The mobile vertical-slice proposal is downstream of the first local desktop
+Start New implementation target; it does not change that delivery order. A
+later mobile slice may let an Owner create or administer a cloud on a phone,
+enroll one desktop, ask the connected agent a text question, and review or
+revoke access without a hosted Merka account. This is a proposed slice, not a
+claim that the necessary services exist. It should work with self-hosted,
+open-source components and must not depend on paid inference or a proprietary
+hosted backend. Tailnet and platform dependencies still need an explicit
+open-source distribution and self-hosting review.
 
 | Include in the first usable slice | Defer |
 | --- | --- |
-| Cloud creation and explicit recovery readiness; one verified desktop pairing; a device list and revocation | Automatic device discovery, multi-cloud federation and sophisticated member administration |
+| Cloud creation with explicit sole-authority-loss disclosure; one verified desktop pairing; a device list and revocation | Automatic device discovery, multi-cloud federation and sophisticated member administration |
 | Text conversation with an authorized reachable agent, and clear connection/error states | Voice, background conversations, attachments and local model downloads/inference |
 | Review and approve device enrollment and OS-profile association requests | A general profile-permission or policy editor, or extension marketplace |
 | Basic source/device attribution when available and truthful partial/unavailable results | Advanced search, full file browsing, indexing configuration and audit analytics |
@@ -39,7 +47,7 @@ These are interaction proposals, applying the approved guide below. Use a single
 3. **Devices** — enrolled devices with last verified state and lease expiry, plus **Add device**. Detail shows capabilities, lease status, last known connectivity and **Revoke device**. Unknown connectivity is not removal.
 4. **Activity** — pending device and profile-association requests and their outcomes. An association detail shows the requesting device, OS-user identifier, selected Merka profile, and exact association change before explicit **Approve** or **Reject** actions.
 
-Cloud settings, recovery readiness and authority-device information are available from Home. Avoid destructive actions in primary navigation. Never show private snippets or derived summaries from a different local OS-user context.
+Cloud settings, configured recovery status and authority-device information are available from Home. Avoid destructive actions in primary navigation. Never show private snippets or derived summaries from a different local OS-user context.
 
 ### Mobile presentation
 
@@ -64,8 +72,8 @@ Use the guide's progressive disclosure as a proposal: show the essentials first 
 ### First run
 
 1. Explain local-first operation, the Master device's role and the separation between Merka and Tailnet. Offer **Create a cloud** and **Join a cloud**; joining as an additional phone is a later journey unless its verification and authority model are ready.
-2. On creation, generate the authority key locally through a validated platform-specific path. Explain the effect of losing the device and show recovery readiness before completing setup. Never upload the private authority key to the directory. Offer **Skip optional Merka.cloud directory registration for now** as an unchecked-by-default checkbox; skipping does not block cloud creation or device enrollment, and later registration is available from the Desktop dashboard or an authorized Owner's mobile app.
-3. Introduce the requirement for pre-approved recovery devices and quorum; until recovery is configured, show a persistent **Recovery not configured** warning and do not imply the cloud is recoverable. The exact bootstrap and recovery setup flow are unresolved, and a production MVP must resolve them before claiming safe recovery.
+2. On creation, generate the authority key locally through a validated platform-specific path. Explain that a one-device cloud has no recovery quorum and that losing its sole authority requires creating a new cloud. Do not require recovery devices before completing genesis. Never upload the private authority key to the directory. Offer **Skip optional Merka.cloud directory registration for now** as an unchecked-by-default checkbox; skipping does not block cloud creation or device enrollment, and later registration is available from the Desktop dashboard or an authorized Owner's mobile app.
+3. Treat multi-device recovery as a later capability. Show whether recovery devices are configured when that state exists, but do not imply that a one-device cloud can be recovered or block its creation. Define and validate the quorum flow before claiming recovery is available.
 4. Offer to add a desktop, or continue to an honest empty Home. A directory publication failure is separate from local cloud creation: report the actual registration state and do not claim the cloud is discoverable until registration is confirmed.
 
 ### Add a desktop

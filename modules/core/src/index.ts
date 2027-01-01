@@ -20,6 +20,19 @@ export function healthResponse(service: ServiceName): HealthResponse {
   };
 }
 
+export function cloudIdValidationMessage(cloudId: string): string | null {
+  if (cloudId.length === 0) return "Enter a cloud ID.";
+  if (cloudId.length < 8) return "Use at least 8 characters.";
+  if (cloudId.length > 63) return "Use no more than 63 characters.";
+  if (cloudId.startsWith("-") || cloudId.endsWith("-")) {
+    return "A cloud ID cannot start or end with a hyphen.";
+  }
+  if (!/^[a-z0-9-]+$/.test(cloudId)) {
+    return "Use only lowercase letters, numbers, and hyphens.";
+  }
+  return null;
+}
+
 export interface ApiErrorResponse {
   error: {
     code: string;
